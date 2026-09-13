@@ -9,3 +9,10 @@
 .idea/copilot.data.migration.ask2agent.xml
 .idea/.name
 .idea/copilotDiffState.xml
+
+# Claude Code (Some Claude was used to update old versions and assist small features)
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+.idea/claudeCodeTabState.xml
+.mcp.json

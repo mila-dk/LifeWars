@@ -4,21 +4,20 @@ import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
-import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.scheduler.BukkitRunnable;
 
 import java.util.List;
-import java.util.Locale;
+import java.util.UUID;
 
 public class RevivePlayers implements Listener {
 
@@ -32,14 +31,7 @@ public class RevivePlayers implements Listener {
     public void onInteractRevive(PlayerInteractEvent event) {
         if (!main.getBoolean("features.reviveBookEnabled", "Revive", true)) return;
         if (event.getHand() != EquipmentSlot.HAND) return;
-
-        Action action = event.getAction();
-        if (action != Action.RIGHT_CLICK_BLOCK && action != Action.RIGHT_CLICK_AIR) return;
-
-        if (action == Action.RIGHT_CLICK_BLOCK) {
-            Block clicked = event.getClickedBlock();
-            if (clicked != null && clicked.getType().isInteractable()) return;
-        }
+        if (Interactions.shouldIgnoreRightClick(event)) return;
 
         Player player = event.getPlayer();
         ItemStack heldItem = event.getItem();
@@ -65,16 +57,19 @@ public class RevivePlayers implements Listener {
             return;
         }
 
-        if (!main.getBannedPlayers(true).contains(targetName.toLowerCase(Locale.ROOT))) {
+        OfflinePlayer target = Bukkit.getOfflinePlayer(targetName);
+        UUID targetUuid = target.getUniqueId();
+
+        if (!main.isBanned(targetUuid)) {
             return;
         }
 
-        revivePlayer(player, targetName);
+        revivePlayer(player, targetName, targetUuid);
         consumeOneBook(player);
     }
 
-    private void revivePlayer(Player player, String targetName) {
-        main.unbanPlayer(targetName);
+    private void revivePlayer(Player player, String targetName, UUID targetUuid) {
+        main.unbanPlayer(targetUuid);
         Bukkit.broadcast(main.formatPrefixedMessageComponent("reviveSuccess", "%player%", targetName));
         player.playSound(player.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1.0f, 1.0f);
         playReviveEffect(player);

@@ -74,7 +74,6 @@ public class CraftingRecipes {
         if (fromConfig.size() != 9) {
             String[] fallback = getDefaultGrid(recipeId);
             saveRecipeGrid(recipeId, fallback);
-            main.saveConfig();
             return fallback;
         }
 
@@ -125,9 +124,9 @@ public class CraftingRecipes {
 
         ShapedRecipe recipe = new ShapedRecipe(key, result);
         recipe.shape(
-                new String(new char[]{symbols[0], symbols[1], symbols[2]}),
-                new String(new char[]{symbols[3], symbols[4], symbols[5]}),
-                new String(new char[]{symbols[6], symbols[7], symbols[8]})
+                new String(symbols, 0, 3),
+                new String(symbols, 3, 3),
+                new String(symbols, 6, 3)
         );
 
         for (Map.Entry<String, Character> entry : tokenToChar.entrySet()) {
@@ -171,25 +170,8 @@ public class CraftingRecipes {
             return null;
         }
 
-        String stripped = normalized;
-        int namespaceSeparator = normalized.indexOf(':');
-        if (namespaceSeparator >= 0 && namespaceSeparator + 1 < normalized.length()) {
-            stripped = normalized.substring(namespaceSeparator + 1);
-        }
-
-        String upperToken = stripped.toUpperCase(Locale.ROOT);
-        for (Material material : Material.values()) {
-            if (material == Material.AIR || material.isLegacy()) {
-                continue;
-            }
-            if (material.name().equals(upperToken)) {
-                return material;
-            }
-            if (material.getKey().toString().equalsIgnoreCase(normalized)) {
-                return material;
-            }
-        }
-        return null;
+        Material material = Material.matchMaterial(normalized);
+        return material == null || material.isLegacy() || material == Material.AIR ? null : material;
     }
 
     private String sanitizeToken(String value) {
@@ -197,11 +179,7 @@ public class CraftingRecipes {
             return null;
         }
         String normalized = value.trim().toUpperCase(Locale.ROOT);
-        if (normalized.isEmpty()) {
-            return null;
-        }
-        return normalized;
-
+        return normalized.isEmpty() ? null : normalized;
     }
 
     private String normalizeRecipeToken(String value) {

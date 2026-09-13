@@ -7,6 +7,9 @@ gameplay:
   maxHealth: 40
   reviveHealth: 8
   dropHeartsIfMax: true
+  # Upgrades old untagged hearts (name + lore must both still match the values below).
+  # Turn this off once your players have logged in and converted, so renamed nether stars can never qualify.
+  convertLegacyHearts: true
 
 items:
   # Heart

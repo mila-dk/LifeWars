@@ -2,12 +2,12 @@ package com.vitaxses.lifesteal.commands;
 
 import com.vitaxses.lifesteal.LifeWars;
 import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Locale;
+import org.jspecify.annotations.NonNull;
 
 public class AdminRevive implements CommandExecutor {
 
@@ -19,20 +19,21 @@ public class AdminRevive implements CommandExecutor {
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
-                             @NotNull String label, @NotNull String[] args) {
+                             @NotNull String label, @NotNull String @NonNull [] args) {
         if (args.length != 1) {
             sender.sendMessage(main.formatPrefixedMessageComponent("usageError", "%usage%", "/adminrevive <player>"));
             return true;
         }
 
         String playerName = args[0];
+        OfflinePlayer target = Bukkit.getOfflinePlayer(playerName);
 
-        if (!main.getBannedPlayers(true).contains(playerName.toLowerCase(Locale.ROOT))) {
+        if (!main.isBanned(target.getUniqueId())) {
             sender.sendMessage(main.getPrefixedMessageComponent("onlyReviveElimPlayers"));
             return true;
         }
 
-        main.unbanPlayer(playerName);
+        main.unbanPlayer(target.getUniqueId());
 
         if (main.getBoolean("messages.announceAdminRevive", null, true)) {
             Bukkit.broadcast(main.formatPrefixedMessageComponent("reviveSuccess", "%player%", playerName));

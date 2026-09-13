@@ -1,5 +1,5 @@
 name: LifeWars
-version: '0.1.8'
+version: '0.1.9'
 main: com.vitaxses.lifesteal.LifeWars
 api-version: '1.21'
 authors: [ Vitaxses, Manse ]

@@ -8,8 +8,7 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
-
-import java.util.Locale;
+import org.jspecify.annotations.NonNull;
 
 public class Eliminate implements CommandExecutor {
 
@@ -21,7 +20,7 @@ public class Eliminate implements CommandExecutor {
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
-                             @NotNull String label, @NotNull String[] args) {
+                             @NotNull String label, @NotNull String @NonNull [] args) {
         if (args.length < 1) {
             sender.sendMessage(main.formatPrefixedMessageComponent("usageError", "%usage%", "/eliminate <player>"));
             return true;
@@ -36,7 +35,6 @@ public class Eliminate implements CommandExecutor {
             return true;
         }
 
-        @SuppressWarnings("deprecation")
         OfflinePlayer offlineTarget = Bukkit.getOfflinePlayer(playerName);
         String resolvedName = offlineTarget.getName();
 
@@ -45,12 +43,12 @@ public class Eliminate implements CommandExecutor {
             return true;
         }
 
-        if (main.getBannedPlayers(true).contains(resolvedName.toLowerCase(Locale.ROOT))) {
+        if (main.isBanned(offlineTarget.getUniqueId())) {
             sender.sendMessage(main.formatPrefixedMessageComponent("eliminateSuccess", "%player%", resolvedName));
             return true;
         }
 
-        main.writeToBannedPlayers(resolvedName);
+        main.banPlayer(offlineTarget.getUniqueId());
         sender.sendMessage(main.formatPrefixedMessageComponent("eliminateSuccess", "%player%", resolvedName));
         return true;
     }

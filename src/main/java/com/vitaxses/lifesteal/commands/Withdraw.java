@@ -1,7 +1,6 @@
 package com.vitaxses.lifesteal.commands;
 
 import com.vitaxses.lifesteal.LifeWars;
-import org.apache.commons.lang3.StringUtils;
 import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
@@ -9,10 +8,12 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 
 public class Withdraw implements CommandExecutor {
+
+    private static final int MAX_HEARTS = Integer.MAX_VALUE / 2;
 
     private final LifeWars main;
 
@@ -21,7 +22,8 @@ public class Withdraw implements CommandExecutor {
     }
 
     @Override
-    public boolean onCommand(@NotNull CommandSender commandSender, @NotNull Command command, @NotNull String s, @NotNull String[] strings) {
+    public boolean onCommand(@NotNull CommandSender commandSender, @NotNull Command command,
+                             @NotNull String label, @NotNull String @NonNull [] args) {
         if (!main.getBoolean("features.withdrawCommandEnabled", "WithdrawCm", true)) {
             commandSender.sendMessage(main.getPrefixedMessageComponent("disabledInConfigMsg"));
             return true;
@@ -32,48 +34,55 @@ public class Withdraw implements CommandExecutor {
             return true;
         }
 
-        int number = 1;
-        if (strings.length > 0) {
-            if (!StringUtils.isNumeric(strings[0])) {
-                player.sendMessage(main.formatPrefixedMessageComponent("usageError", "%usage%", "/withdraw <amount>"));
+        int hearts = 1;
+        if (args.length > 0) {
+            try {
+                hearts = Integer.parseInt(args[0]);
+            } catch (NumberFormatException e) {
+                sendUsage(player);
                 return true;
             }
-            number = Integer.parseInt(strings[0]);
         }
 
-        if (number < 1) {
+        if (hearts < 1) {
             player.sendMessage(main.getPrefixedMessageComponent("withdrawMin"));
             return true;
         }
 
-        int amount = number * 2;
-        int heartItem = number;
+        if (hearts > MAX_HEARTS) {
+            sendUsage(player);
+            return true;
+        }
 
-        giveItem(player, amount, heartItem);
+        withdrawHearts(player, hearts);
         return true;
     }
 
-    private void giveItem(Player player, int amount, int heartItem) {
+    private void sendUsage(Player player) {
+        player.sendMessage(main.formatPrefixedMessageComponent("usageError", "%usage%", "/withdraw <amount>"));
+    }
+
+    private void withdrawHearts(Player player, int hearts) {
         AttributeInstance healthAttribute = player.getAttribute(Attribute.MAX_HEALTH);
         if (healthAttribute == null) {
             return;
         }
-        double originalHealth = healthAttribute.getBaseValue();
-        double newHealth = originalHealth - amount;
 
-        if (newHealth > 1) {
-            if (!player.getInventory().addItem(main.createHeartItem(heartItem)).isEmpty()) {
-                player.sendMessage(main.getPrefixedMessageComponent("inventoryFull"));
-                return;
-            }
-
-            healthAttribute.setBaseValue(newHealth);
-
-            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_HURT, 1.5f, 1.5f);
-            player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_DEATH, 1.5f, 1.5f);
-            player.sendMessage(main.formatPrefixedMessageComponent("successWithdraw", "%amount%", String.valueOf(heartItem), "%item%", "Heart(s)"));
-        } else {
+        double newHealth = healthAttribute.getBaseValue() - (hearts * 2);
+        if (newHealth <= 1) {
             player.sendMessage(main.getPrefixedMessageComponent("noWithdraw"));
+            return;
         }
+
+        if (!player.getInventory().addItem(main.createHeartItem(hearts)).isEmpty()) {
+            player.sendMessage(main.getPrefixedMessageComponent("inventoryFull"));
+            return;
+        }
+
+        healthAttribute.setBaseValue(newHealth);
+        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_HURT, 1.5f, 1.5f);
+        player.playSound(player.getLocation(), Sound.ENTITY_PLAYER_DEATH, 1.5f, 1.5f);
+        player.sendMessage(main.formatPrefixedMessageComponent(
+                "successWithdraw", "%amount%", String.valueOf(hearts), "%item%", "Heart(s)"));
     }
 }

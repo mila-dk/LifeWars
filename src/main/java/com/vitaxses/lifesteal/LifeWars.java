@@ -8,6 +8,7 @@ import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.command.PluginCommand;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
@@ -19,14 +20,15 @@ import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Set;
+import java.util.UUID;
 
 public final class LifeWars extends JavaPlugin {
 
     private static final String DEFAULT_HEART_ITEM_ID = "lifewars_defaultheart";
 
-    private static LifeWars instance;
     private final MiniMessage miniMessage = MiniMessage.miniMessage();
     private NamespacedKey itemIdKey;
     private Method customModelDataComponentSetter;
@@ -35,6 +37,7 @@ public final class LifeWars extends JavaPlugin {
 
     private File bannedPlayersFile;
     private YamlConfiguration bannedPlayersConfig;
+    private final Set<UUID> bannedPlayers = new LinkedHashSet<>();
     private CraftingRecipes craftingRecipes;
 
     private void loadBannedPlayersFile() {
@@ -50,9 +53,36 @@ public final class LifeWars extends JavaPlugin {
             }
         }
         bannedPlayersConfig = YamlConfiguration.loadConfiguration(bannedPlayersFile);
+        loadBannedPlayers();
     }
 
-    private void saveBannedPlayersFile() {
+    private void loadBannedPlayers() {
+        bannedPlayers.clear();
+        boolean migrated = false;
+
+        for (String entry : bannedPlayersConfig.getStringList("banned-players")) {
+            UUID uuid = parseUuid(entry);
+            if (uuid == null) {
+                uuid = Bukkit.getOfflinePlayer(entry).getUniqueId();
+                getLogger().info("Migrating banned player from name to UUID: " + entry + " -> " + uuid);
+                migrated = true;
+            }
+            bannedPlayers.add(uuid);
+        }
+
+        if (migrated) saveBannedPlayers();
+    }
+
+    private static UUID parseUuid(String value) {
+        try {
+            return UUID.fromString(value);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+
+    private void saveBannedPlayers() {
+        bannedPlayersConfig.set("banned-players", bannedPlayers.stream().map(UUID::toString).toList());
         try {
             bannedPlayersConfig.save(bannedPlayersFile);
         } catch (IOException e) {
@@ -60,49 +90,27 @@ public final class LifeWars extends JavaPlugin {
         }
     }
 
-    public List<String> getBannedPlayers(boolean toLower) {
-        List<String> names = bannedPlayersConfig.getStringList("banned-players");
-        if (toLower) {
-            return names.stream().map(String::toLowerCase).collect(Collectors.toList());
-        }
-        return new ArrayList<>(names);
+    public boolean isBanned(UUID uuid) {
+        return bannedPlayers.contains(uuid);
     }
 
-    public void writeToBannedPlayers(String name) {
-        List<String> names = bannedPlayersConfig.getStringList("banned-players");
-        if (names.stream().noneMatch(n -> n.equalsIgnoreCase(name))) {
-            names.add(name);
-            bannedPlayersConfig.set("banned-players", names);
-            saveBannedPlayersFile();
-        }
+    public void banPlayer(UUID uuid) {
+        if (bannedPlayers.add(uuid)) saveBannedPlayers();
     }
 
-    public void removeBannedPlayer(String name, boolean ignoreCase) {
-        List<String> names = bannedPlayersConfig.getStringList("banned-players");
-        boolean removed = ignoreCase
-                ? names.removeIf(n -> n.equalsIgnoreCase(name))
-                : names.removeIf(n -> n.equals(name));
-        if (removed) {
-            bannedPlayersConfig.set("banned-players", names);
-            saveBannedPlayersFile();
-        }
-    }
-
-    public void unbanPlayer(String playerName) {
-        removeBannedPlayer(playerName, true);
+    public void unbanPlayer(UUID uuid) {
+        if (bannedPlayers.remove(uuid)) saveBannedPlayers();
     }
 
     public void banAndKickPlayer(Player player) {
-        writeToBannedPlayers(player.getName());
+        banPlayer(player.getUniqueId());
         player.kick(getMessageComponent("eliminatedJoin"));
     }
-
 
     @Override
     public void onEnable() {
         saveDefaultConfig();
         reloadConfig();
-        instance = this;
         itemIdKey = new NamespacedKey(this, "item_id");
 
         loadBannedPlayersFile();
@@ -131,10 +139,6 @@ public final class LifeWars extends JavaPlugin {
         getServer().getPluginManager().registerEvents(adminEditRecipes, this);
     }
 
-    public static LifeWars getInstance() {
-        return instance;
-    }
-
     public CraftingRecipes getCraftingRecipes() {
         return craftingRecipes;
     }
@@ -155,8 +159,8 @@ public final class LifeWars extends JavaPlugin {
         }
     }
 
-    private org.bukkit.command.PluginCommand requireCommand(String name) {
-        org.bukkit.command.PluginCommand command = getCommand(name);
+    private PluginCommand requireCommand(String name) {
+        PluginCommand command = getCommand(name);
         if (command == null) {
             throw new IllegalStateException("Missing command in plugin.yml: " + name);
         }
@@ -202,8 +206,7 @@ public final class LifeWars extends JavaPlugin {
             return List.of();
         }
         if (getConfig().isList(path)) {
-            List<String> values = getConfig().getStringList(path);
-            return values == null ? List.of() : values;
+            return getConfig().getStringList(path);
         }
 
         String value = getConfig().getString(path);
@@ -232,30 +235,7 @@ public final class LifeWars extends JavaPlugin {
     }
 
     public Component getMessageComponent(String key) {
-        return deserializeText(getRawMessage(key));
-    }
-
-    public String getMessage(String key) {
-        return LegacyComponentSerializer.legacyAmpersand().serialize(getMessageComponent(key));
-    }
-
-    public Component getPrefixedMessageComponent(String key) {
-        Component prefix = deserializeText(getConfig().getString("messages.prefix", ""));
-        Component message = getMessageComponent(key);
-        if (prefix.equals(Component.empty())) return message;
-        return prefix.append(Component.space()).append(message);
-    }
-
-    public String getPrefixedMessage(String key) {
-        return LegacyComponentSerializer.legacyAmpersand().serialize(getPrefixedMessageComponent(key));
-    }
-
-    public String formatMessage(String key, String... replacements) {
-        String message = getRawMessage(key);
-        for (int i = 0; i + 1 < replacements.length; i += 2) {
-            message = message.replace(replacements[i], replacements[i + 1]);
-        }
-        return LegacyComponentSerializer.legacyAmpersand().serialize(deserializeText(message));
+        return formatMessageComponent(key);
     }
 
     public Component formatMessageComponent(String key, String... replacements) {
@@ -266,6 +246,10 @@ public final class LifeWars extends JavaPlugin {
         return deserializeText(message);
     }
 
+    public Component getPrefixedMessageComponent(String key) {
+        return formatPrefixedMessageComponent(key);
+    }
+
     public Component formatPrefixedMessageComponent(String key, String... replacements) {
         Component prefix = deserializeText(getConfig().getString("messages.prefix", ""));
         Component message = formatMessageComponent(key, replacements);
@@ -273,19 +257,18 @@ public final class LifeWars extends JavaPlugin {
         return prefix.append(Component.space()).append(message);
     }
 
-    public String formatPrefixedMessage(String key, String... replacements) {
-        return LegacyComponentSerializer.legacyAmpersand().serialize(formatPrefixedMessageComponent(key, replacements));
+    private Component heartName() {
+        return deserializeText(getString("items.heartName", "HeartName", "<bold>Heart"));
     }
 
-    public String plainMessage(String key) {
-        return PlainTextComponentSerializer.plainText().serialize(getMessageComponent(key));
+    private Component reviveBookName() {
+        return deserializeText(getString("items.reviveBookName", "ReviveItemName", "<aqua>Revive Book"));
     }
-
 
     public ItemStack createHeartItem(int amount) {
         ItemStack heart = new ItemStack(Material.NETHER_STAR, amount);
         ItemMeta meta = heart.getItemMeta();
-        meta.displayName(deserializeText(getString("items.heartName", "HeartName", "<bold>Heart")));
+        meta.displayName(heartName());
         meta.lore(getLore("items.heartLore", "HeartLore", List.of("<gray>Right click to use heart")));
 
         meta.getPersistentDataContainer().set(itemIdKey, PersistentDataType.STRING, DEFAULT_HEART_ITEM_ID);
@@ -294,16 +277,10 @@ public final class LifeWars extends JavaPlugin {
         return heart;
     }
 
-    /**
-     * Applies minecraft:custom_model_data strings (1.21.4+) so resource packs can
-     * select this item via the "minecraft:custom_model_data" property with value
-     * "lifewars_defaultheart".
-     */
     private void applyCustomModelDataStrings(ItemMeta meta) {
         try {
             if (!customModelDataComponentChecked) {
                 customModelDataComponentChecked = true;
-                // CustomModelDataComponent is available since 1.21.4
                 Class<?> componentClass = Class.forName("org.bukkit.inventory.meta.components.CustomModelDataComponent");
                 customModelDataComponentGetter = ItemMeta.class.getMethod("getCustomModelDataComponent");
                 customModelDataComponentSetter = ItemMeta.class.getMethod("setCustomModelDataComponent", componentClass);
@@ -311,24 +288,17 @@ public final class LifeWars extends JavaPlugin {
             if (customModelDataComponentGetter == null || customModelDataComponentSetter == null) return;
 
             Object component = customModelDataComponentGetter.invoke(meta);
-            // Set strings list to ["lifewars_defaultheart"]
             Method setStrings = component.getClass().getMethod("setStrings", List.class);
             setStrings.invoke(component, List.of(DEFAULT_HEART_ITEM_ID));
             customModelDataComponentSetter.invoke(meta, component);
         } catch (Exception ignored) {
-            // Server is older than 1.21.4, custom_model_data strings not supported — no-op
         }
     }
-
-    private void applyHeartModel(ItemMeta meta) {
-        // No-op — model selection is handled via custom_model_data strings in applyCustomModelDataStrings()
-    }
-
 
     public ItemStack createReviveBook() {
         ItemStack reviveBook = new ItemStack(Material.ENCHANTED_BOOK, 1);
         ItemMeta meta = reviveBook.getItemMeta();
-        meta.displayName(deserializeText(getString("items.reviveBookName", "ReviveItemName", "<aqua>Revive Book")));
+        meta.displayName(reviveBookName());
         meta.lore(getLore(
                 "items.reviveBookLore",
                 "ReviveItemLore",
@@ -343,16 +313,44 @@ public final class LifeWars extends JavaPlugin {
             return false;
         }
         String itemId = itemStack.getItemMeta().getPersistentDataContainer().get(itemIdKey, PersistentDataType.STRING);
-        if (DEFAULT_HEART_ITEM_ID.equals(itemId)) {
-            return true;
+        return DEFAULT_HEART_ITEM_ID.equals(itemId);
+    }
+
+    public boolean convertLegacyHeart(ItemStack itemStack) {
+        if (!getBoolean("gameplay.convertLegacyHearts", null, true)) return false;
+        if (itemStack == null || itemStack.getType() != Material.NETHER_STAR || !itemStack.hasItemMeta()) {
+            return false;
         }
-        Component expectedName = deserializeText(getString("items.heartName", "HeartName", "<bold>Heart"));
-        return expectedName.equals(itemStack.getItemMeta().displayName());
+
+        ItemMeta meta = itemStack.getItemMeta();
+        if (meta.getPersistentDataContainer().has(itemIdKey, PersistentDataType.STRING)) return false;
+        if (!heartName().equals(meta.displayName())) return false;
+
+        List<Component> lore = meta.lore();
+        if (lore == null || lore.isEmpty()
+                || !lore.equals(getLore("items.heartLore", "HeartLore", List.of("<gray>Right click to use heart")))) {
+            return false;
+        }
+
+        meta.getPersistentDataContainer().set(itemIdKey, PersistentDataType.STRING, DEFAULT_HEART_ITEM_ID);
+        applyCustomModelDataStrings(meta);
+        itemStack.setItemMeta(meta);
+        return true;
+    }
+
+    public int convertLegacyHearts(Player player) {
+        int converted = 0;
+        for (ItemStack item : player.getInventory().getContents()) {
+            if (convertLegacyHeart(item)) converted++;
+        }
+        for (ItemStack item : player.getEnderChest().getContents()) {
+            if (convertLegacyHeart(item)) converted++;
+        }
+        return converted;
     }
 
     public String getReviveBookTemplateNamePlain() {
-        Component template = deserializeText(getString("items.reviveBookName", "ReviveItemName", "<aqua>Revive Book"));
-        return PlainTextComponentSerializer.plainText().serialize(template);
+        return toPlainText(reviveBookName());
     }
 
     public String toPlainText(Component component) {

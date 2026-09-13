@@ -9,6 +9,7 @@ import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
+import org.jspecify.annotations.NonNull;
 
 public class SetHealth implements CommandExecutor {
 
@@ -20,7 +21,7 @@ public class SetHealth implements CommandExecutor {
 
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command,
-                             @NotNull String label, @NotNull String[] args) {
+                             @NotNull String label, @NotNull String @NonNull [] args) {
         if (!(sender instanceof Player player)) {
             sender.sendMessage(main.getPrefixedMessageComponent("needToBePlayer"));
             return true;

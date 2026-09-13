@@ -113,15 +113,15 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
         }
 
         Inventory top = event.getView().getTopInventory();
-        if (!(top.getHolder(false) instanceof SessionHolder holder)) {
+        if (!(top.getHolder(false) instanceof SessionHolder(String recipeId, boolean editor))) {
             return;
         }
 
-        if (!holder.recipeId().equals(session.recipeId)) {
+        if (!recipeId.equals(session.recipeId)) {
             return;
         }
 
-        if (holder.editor()) {
+        if (editor) {
             handleEditorClick(event, player, session);
         } else {
             handlePickerClick(event, player, session);
@@ -148,22 +148,11 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
             return;
         }
 
-        if (holder.editor()) {
-            if (session.transitioningInventory) {
-                session.transitioningInventory = false;
-                return;
-            }
-
-            saveAndFinishSession(player, session);
-            return;
-        }
-
         if (session.transitioningInventory) {
             session.transitioningInventory = false;
             return;
         }
 
-        // Closing picker without selecting means editing is done, so persist changes now.
         saveAndFinishSession(player, session);
     }
 
@@ -189,7 +178,6 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
             session.selectedGridIndex = index;
             session.pickerPage = 0;
             switchToPicker(player, session);
-            return;
         }
     }
 
@@ -261,7 +249,7 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
             crafting.setResult(resultItem);
             ItemStack[] matrix = new ItemStack[9];
             for (int i = 0; i < 9; i++) {
-                matrix[i] = withEditorHintLore(tokenToIcon(session.gridTokens[i]));
+                matrix[i] = withLore(tokenToIcon(session.gridTokens[i]), EDITOR_HINT_LORE);
             }
             crafting.setMatrix(matrix);
         } else {
@@ -278,7 +266,6 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
         Inventory picker = Bukkit.createInventory(new SessionHolder(session.recipeId, false), 54,
                 Component.text(PICKER_TITLE_PREFIX + " (page " + (session.pickerPage + 1) + ")"));
 
-        // Add custom heart as the first item
         picker.setItem(0, withLore(namedItem(Material.NETHER_STAR, "Use Custom Heart Item"), PICKER_HINT_LORE));
 
         int start = session.pickerPage * PICKER_CONTENT_SIZE;
@@ -298,14 +285,11 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
     }
 
     private void setEditorSlot(Inventory editor, int gridIndex, String token) {
-        ItemStack icon = tokenToIcon(token);
-        if (icon != null) {
-            icon = withEditorHintLore(icon);
-        }
+        ItemStack icon = withLore(tokenToIcon(token), EDITOR_HINT_LORE);
         if (editor instanceof CraftingInventory crafting) {
             ItemStack[] matrix = crafting.getMatrix();
-            if (matrix == null || matrix.length < 9) {
-                matrix = new ItemStack[9];
+            if (matrix.length < 9) {
+                matrix = Arrays.copyOf(matrix, 9);
             }
             matrix[gridIndex] = icon;
             crafting.setMatrix(matrix);
@@ -352,33 +336,7 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
         return item;
     }
 
-    private ItemStack withEditorHintLore(ItemStack item) {
-        if (item == null) {
-            return item;
-        }
-        ItemMeta meta = item.getItemMeta();
-        if (meta == null) {
-            meta = Bukkit.getItemFactory().getItemMeta(item.getType());
-        }
-        if (meta == null) {
-            return item;
-        }
-        
-        List<Component> lore = new ArrayList<>();
-        List<Component> existingLore = meta.lore();
-        if (existingLore != null) {
-            lore.addAll(existingLore);
-        }
-        lore.add(EDITOR_HINT_LORE);
-        meta.lore(lore);
-        item.setItemMeta(meta);
-        return item;
-    }
-
     private ItemStack withLore(ItemStack item, Component loreLine) {
-        if (item == null || loreLine == null) {
-            return item;
-        }
         ItemMeta meta = item.getItemMeta();
         if (meta == null) {
             meta = Bukkit.getItemFactory().getItemMeta(item.getType());

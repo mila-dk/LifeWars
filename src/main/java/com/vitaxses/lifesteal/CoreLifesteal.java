@@ -1,20 +1,24 @@
 package com.vitaxses.lifesteal;
 
+import com.destroystokyo.paper.profile.PlayerProfile;
+import io.papermc.paper.connection.PlayerConfigurationConnection;
+import io.papermc.paper.connection.PlayerConnection;
+import io.papermc.paper.connection.PlayerLoginConnection;
+import io.papermc.paper.event.connection.PlayerConnectionValidateLoginEvent;
 import org.bukkit.Material;
 import org.bukkit.Sound;
-import org.bukkit.block.Block;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.attribute.AttributeInstance;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.Action;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerLoginEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 
-import java.util.Locale;
+import java.util.UUID;
 
 public class CoreLifesteal implements Listener {
 
@@ -25,16 +29,29 @@ public class CoreLifesteal implements Listener {
     }
 
     @EventHandler
-    public void onPlayerLogin(PlayerLoginEvent event) {
-        String name = event.getPlayer().getName().toLowerCase(Locale.ROOT);
-        if (main.getBannedPlayers(true).contains(name)) {
-            event.disallow(
-                    PlayerLoginEvent.Result.KICK_BANNED,
-                    main.getMessageComponent("eliminatedJoin")
-            );
+    public void onValidateLogin(PlayerConnectionValidateLoginEvent event) {
+        UUID uuid = connectionUuid(event.getConnection());
+        if (uuid != null && main.isBanned(uuid)) {
+            event.kickMessage(main.getMessageComponent("eliminatedJoin"));
         }
     }
 
+    private static UUID connectionUuid(PlayerConnection connection) {
+        PlayerProfile profile = switch (connection) {
+            case PlayerLoginConnection login -> login.getAuthenticatedProfile();
+            case PlayerConfigurationConnection configuring -> configuring.getProfile();
+            default -> null;
+        };
+        return profile == null ? null : profile.getId();
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        int converted = main.convertLegacyHearts(event.getPlayer());
+        if (converted > 0) {
+            main.getLogger().info("Converted " + converted + " legacy heart stack(s) for " + event.getPlayer().getName());
+        }
+    }
 
     @EventHandler
     public void onPlayerDeath(PlayerDeathEvent event) {
@@ -97,36 +114,30 @@ public class CoreLifesteal implements Listener {
         player.getWorld().dropItemNaturally(player.getLocation(), main.createHeartItem(1));
     }
 
-    private void setPlayerMaxHealth(Player player, double health) {
-        AttributeInstance attr = player.getAttribute(Attribute.MAX_HEALTH);
-        if (attr != null) {
-            attr.setBaseValue(health);
-        }
-    }
-
-    @SuppressWarnings("deprecation")
     @EventHandler
     public void onHeartEquip(PlayerInteractEvent event) {
         if (!main.getBoolean("features.heartUseEnabled", "Use/EquipHearts", true)) {
             return;
         }
 
-        Action action = event.getAction();
-        if (action != Action.RIGHT_CLICK_BLOCK && action != Action.RIGHT_CLICK_AIR) {
+        if (event.getHand() != EquipmentSlot.HAND) {
             return;
         }
-        if (action == Action.RIGHT_CLICK_BLOCK) {
-            Block clicked = event.getClickedBlock();
-            if (clicked != null && clicked.getType().isInteractable()) {
-                return;
-            }
+
+        if (Interactions.shouldIgnoreRightClick(event)) {
+            return;
         }
 
         Player player = event.getPlayer();
         ItemStack item = player.getInventory().getItemInMainHand();
         AttributeInstance healthAttribute = player.getAttribute(Attribute.MAX_HEALTH);
 
-        if (item.getType() != Material.NETHER_STAR || !main.isHeartItem(item) || healthAttribute == null) {
+        if (item.getType() != Material.NETHER_STAR || healthAttribute == null) {
+            return;
+        }
+
+        main.convertLegacyHeart(item);
+        if (!main.isHeartItem(item)) {
             return;
         }
 
