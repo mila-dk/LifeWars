@@ -40,6 +40,11 @@ public class SetHealth implements CommandExecutor {
             return true;
         }
 
+        if (!Double.isFinite(healthValue) || healthValue <= 0) {
+            player.sendMessage(main.formatPrefixedMessageComponent("usageError", "%usage%", "/sethealth <player> <value>"));
+            return true;
+        }
+
         Player target = Bukkit.getPlayer(args[0]);
         if (target == null) {
             player.sendMessage(main.getPrefixedMessageComponent("playerNotFound"));

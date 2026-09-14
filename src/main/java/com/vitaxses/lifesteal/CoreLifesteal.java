@@ -96,7 +96,6 @@ public class CoreLifesteal implements Listener {
 
     private void handleElimination(Player player) {
         int reviveHealth = main.getInt("gameplay.reviveHealth", "ReviveHealth", 10);
-        player.getInventory().clear();
 
         AttributeInstance health = player.getAttribute(Attribute.MAX_HEALTH);
         if (health != null) {

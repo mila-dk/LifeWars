@@ -8,8 +8,11 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
 import org.jetbrains.annotations.NotNull;
 import org.jspecify.annotations.NonNull;
+
+import java.util.Map;
 
 public class Withdraw implements CommandExecutor {
 
@@ -74,7 +77,13 @@ public class Withdraw implements CommandExecutor {
             return;
         }
 
-        if (!player.getInventory().addItem(main.createHeartItem(hearts)).isEmpty()) {
+        Map<Integer, ItemStack> leftover = player.getInventory().addItem(main.createHeartItem(hearts));
+        if (!leftover.isEmpty()) {
+            int notAdded = leftover.values().stream().mapToInt(ItemStack::getAmount).sum();
+            int added = hearts - notAdded;
+            if (added > 0) {
+                player.getInventory().removeItem(main.createHeartItem(added));
+            }
             player.sendMessage(main.getPrefixedMessageComponent("inventoryFull"));
             return;
         }
