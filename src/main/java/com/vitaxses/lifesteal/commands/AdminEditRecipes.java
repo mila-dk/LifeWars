@@ -316,7 +316,7 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
 
         String title = PICKER_TITLE_PREFIX + " (page " + (page + 1) + "/" + pages + ")";
         Inventory picker = Bukkit.createInventory(new SessionHolder(session.recipeId, false), PICKER_SIZE,
-                MiniMessage.miniMessage().deserialize("<gray>" + title));
+                Component.text(title));
 
         picker.setItem(0, MenuItems.item(Material.NETHER_STAR, "<bold><#d9252e>Use Custom Heart Item",
                 PICKER_HINT_LORE, true));
