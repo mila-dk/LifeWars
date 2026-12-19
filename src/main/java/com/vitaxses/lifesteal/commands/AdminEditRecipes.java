@@ -292,7 +292,7 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
             crafting.setResult(resultItem);
             ItemStack[] matrix = new ItemStack[9];
             for (int i = 0; i < 9; i++) {
-                matrix[i] = withLore(tokenToIcon(session.gridTokens[i]), EDITOR_HINT_LORE);
+                matrix[i] = withLore(tokenToIcon(session.gridTokens[i]));
             }
             crafting.setMatrix(matrix);
         } else {
@@ -353,7 +353,7 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
     }
 
     private void setEditorSlot(Inventory editor, int gridIndex, String token) {
-        ItemStack icon = withLore(tokenToIcon(token), EDITOR_HINT_LORE);
+        ItemStack icon = withLore(tokenToIcon(token));
         if (editor instanceof CraftingInventory crafting) {
             ItemStack[] matrix = crafting.getMatrix();
             if (matrix.length < 9) {
@@ -396,7 +396,7 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
         return MenuItems.item(material, "<white>" + displayName(material), List.of(), false);
     }
 
-    private ItemStack withLore(ItemStack item, List<String> loreLines) {
+    private ItemStack withLore(ItemStack item) {
         ItemMeta meta = item.getItemMeta();
         if (meta == null) {
             meta = Bukkit.getItemFactory().getItemMeta(item.getType());
@@ -410,7 +410,7 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
         if (existingLore != null) {
             lore.addAll(existingLore);
         }
-        for (String line : loreLines) {
+        for (String line : AdminEditRecipes.EDITOR_HINT_LORE) {
             lore.add(MiniMessage.miniMessage().deserialize(line));
         }
         meta.lore(lore);
