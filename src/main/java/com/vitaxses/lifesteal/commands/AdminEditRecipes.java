@@ -209,6 +209,7 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
         if (event.getClick() == ClickType.LEFT) {
             session.selectedGridIndex = index;
             session.pickerPage = 0;
+            session.pickerQuery = "";
             sound(player, "click");
             switchToPicker(player, session);
         }
@@ -313,8 +314,7 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
         int page = Math.clamp(session.pickerPage, 0, pages - 1);
         session.pickerPage = page;
 
-        String title = PICKER_TITLE_PREFIX + " (page " + (page + 1) + "/" + pages + ")"
-                + (session.pickerQuery.isEmpty() ? "" : " - \"" + session.pickerQuery + "\"");
+        String title = PICKER_TITLE_PREFIX + " (page " + (page + 1) + "/" + pages + ")";
         Inventory picker = Bukkit.createInventory(new SessionHolder(session.recipeId, false), PICKER_SIZE,
                 MiniMessage.miniMessage().deserialize("<gray>" + title));
 
