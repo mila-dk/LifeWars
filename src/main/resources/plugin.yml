@@ -1,9 +1,10 @@
 name: LifeWars
 version: '0.2.0'
 main: com.vitaxses.lifesteal.LifeWars
-api-version: '1.26'
-authors: [ Vitaxses, Manse ]
-description: Forked from Vitaxses & updated by Manse
+api-version: '1.21'
+authors: [ Vitaxses & Mila ]
+description: A very simple Lifesteal plugin, Custom recipe's and Easy configuration!
+website: https://modrinth.com/plugin/lifewars
 commands:
   editconfig:
     description: edit configuration with commands, (Messages not included).
