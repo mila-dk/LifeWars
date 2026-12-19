@@ -14,12 +14,12 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.components.CustomModelDataComponent;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
 
 import java.io.File;
 import java.io.IOException;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -32,9 +32,6 @@ public final class LifeWars extends JavaPlugin {
 
     private final MiniMessage miniMessage = MiniMessage.miniMessage();
     private NamespacedKey itemIdKey;
-    private Method customModelDataComponentSetter;
-    private Method customModelDataComponentGetter;
-    private boolean customModelDataComponentChecked;
 
     private File bannedPlayersFile;
     private YamlConfiguration bannedPlayersConfig;
@@ -286,21 +283,9 @@ public final class LifeWars extends JavaPlugin {
     }
 
     private void applyCustomModelDataStrings(ItemMeta meta) {
-        try {
-            if (!customModelDataComponentChecked) {
-                customModelDataComponentChecked = true;
-                Class<?> componentClass = Class.forName("org.bukkit.inventory.meta.components.CustomModelDataComponent");
-                customModelDataComponentGetter = ItemMeta.class.getMethod("getCustomModelDataComponent");
-                customModelDataComponentSetter = ItemMeta.class.getMethod("setCustomModelDataComponent", componentClass);
-            }
-            if (customModelDataComponentGetter == null || customModelDataComponentSetter == null) return;
-
-            Object component = customModelDataComponentGetter.invoke(meta);
-            Method setStrings = component.getClass().getMethod("setStrings", List.class);
-            setStrings.invoke(component, List.of(DEFAULT_HEART_ITEM_ID));
-            customModelDataComponentSetter.invoke(meta, component);
-        } catch (Exception ignored) {
-        }
+        CustomModelDataComponent component = meta.getCustomModelDataComponent();
+        component.setStrings(List.of(DEFAULT_HEART_ITEM_ID));
+        meta.setCustomModelDataComponent(component);
     }
 
     public ItemStack createReviveBook() {
