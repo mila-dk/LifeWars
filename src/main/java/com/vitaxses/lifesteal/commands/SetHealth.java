@@ -35,7 +35,7 @@ public class SetHealth implements CommandExecutor {
         double healthValue;
         try {
             healthValue = Double.parseDouble(args[1]);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException ignored) {
             player.sendMessage(main.formatPrefixedMessageComponent("usageError", "%usage%", "/sethealth <player> <value>"));
             return true;
         }

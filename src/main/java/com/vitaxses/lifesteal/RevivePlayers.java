@@ -42,7 +42,7 @@ public class RevivePlayers implements Listener {
 
         List<Component> expectedLore = main.createReviveBook().getItemMeta().lore();
         List<Component> actualLore = heldItem.getItemMeta().lore();
-        if (actualLore == null || expectedLore == null || !actualLore.equals(expectedLore)) {
+        if (actualLore == null || !actualLore.equals(expectedLore)) {
             player.sendActionBar(main.getMessageComponent("recipeNotFound"));
             return;
         }

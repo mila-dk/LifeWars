@@ -41,7 +41,7 @@ public class Withdraw implements CommandExecutor {
         if (args.length > 0) {
             try {
                 hearts = Integer.parseInt(args[0]);
-            } catch (NumberFormatException e) {
+            } catch (NumberFormatException ignored) {
                 sendUsage(player);
                 return true;
             }

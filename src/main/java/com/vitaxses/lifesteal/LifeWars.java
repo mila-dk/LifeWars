@@ -1,6 +1,7 @@
 package com.vitaxses.lifesteal;
 
 import com.vitaxses.lifesteal.commands.*;
+import com.vitaxses.lifesteal.menu.ItemPicker;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
@@ -39,6 +40,7 @@ public final class LifeWars extends JavaPlugin {
     private YamlConfiguration bannedPlayersConfig;
     private final Set<UUID> bannedPlayers = new LinkedHashSet<>();
     private CraftingRecipes craftingRecipes;
+    private ItemPicker itemPicker;
 
     private void loadBannedPlayersFile() {
         bannedPlayersFile = new File(getDataFolder(), "BannedPlayers.yml");
@@ -63,11 +65,16 @@ public final class LifeWars extends JavaPlugin {
         for (String entry : bannedPlayersConfig.getStringList("banned-players")) {
             UUID uuid = parseUuid(entry);
             if (uuid == null) {
-                uuid = Bukkit.getOfflinePlayer(entry).getUniqueId();
-                getLogger().info("Migrating banned player from name to UUID: " + entry + " -> " + uuid);
-                migrated = true;
+                var offlinePlayer = Bukkit.getOfflinePlayerIfCached(entry);
+                if (offlinePlayer != null) {
+                    uuid = offlinePlayer.getUniqueId();
+                    getLogger().info("Migrating banned player from name to UUID: " + entry + " -> " + uuid);
+                    migrated = true;
+                }
             }
-            bannedPlayers.add(uuid);
+            if (uuid != null) {
+                bannedPlayers.add(uuid);
+            }
         }
 
         if (migrated) saveBannedPlayers();
@@ -76,7 +83,7 @@ public final class LifeWars extends JavaPlugin {
     private static UUID parseUuid(String value) {
         try {
             return UUID.fromString(value);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException ignored) {
             return null;
         }
     }
@@ -115,17 +122,18 @@ public final class LifeWars extends JavaPlugin {
 
         loadBannedPlayersFile();
 
-        requireCommand("reloadconfig").setExecutor(new RLConfig(this));
+        itemPicker = new ItemPicker(this);
+
+        requireCommand("reloadconfig").setExecutor(new ReloadConfig(this));
         requireCommand("withdraw").setExecutor(new Withdraw(this));
         requireCommand("eliminate").setExecutor(new Eliminate(this));
         requireCommand("adminrevive").setExecutor(new AdminRevive(this));
         requireCommand("sethealth").setExecutor(new SetHealth(this));
-        requireCommand("editconfig").setExecutor(new EditConfigCm(this));
+        requireCommand("editconfig").setExecutor(new EditConfig(this));
         requireCommand("editconfig").setTabCompleter(new EditConfigTab());
 
         AdminSpawnItem adminSpawnItem = new AdminSpawnItem(this);
         requireCommand("adminspawnitem").setExecutor(adminSpawnItem);
-        requireCommand("adminspawnitem").setTabCompleter(adminSpawnItem);
 
         craftingRecipes = new CraftingRecipes(this);
         craftingRecipes.registerRecipe();
@@ -355,5 +363,16 @@ public final class LifeWars extends JavaPlugin {
 
     public String toPlainText(Component component) {
         return PlainTextComponentSerializer.plainText().serialize(component == null ? Component.empty() : component);
+    }
+
+    public void openItemPicker(Player player) {
+        itemPicker.open(player);
+    }
+
+    @Override
+    public void onDisable() {
+        if (itemPicker != null) {
+            itemPicker.stop();
+        }
     }
 }

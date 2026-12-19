@@ -2,8 +2,19 @@ package com.vitaxses.lifesteal.commands;
 
 import com.vitaxses.lifesteal.CraftingRecipes;
 import com.vitaxses.lifesteal.LifeWars;
+import com.vitaxses.lifesteal.menu.MenuItems;
+import io.papermc.paper.dialog.Dialog;
+import io.papermc.paper.registry.data.dialog.ActionButton;
+import io.papermc.paper.registry.data.dialog.DialogBase;
+import io.papermc.paper.registry.data.dialog.action.DialogAction;
+import io.papermc.paper.registry.data.dialog.action.DialogActionCallback;
+import io.papermc.paper.registry.data.dialog.input.DialogInput;
+import io.papermc.paper.registry.data.dialog.type.DialogType;
+import net.kyori.adventure.key.Key;
+import net.kyori.adventure.sound.Sound;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.format.TextColor;
+import net.kyori.adventure.text.event.ClickCallback;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.command.Command;
@@ -26,6 +37,7 @@ import org.bukkit.util.StringUtil;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -38,17 +50,32 @@ import java.util.UUID;
 public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener {
 
     private static final String EDITOR_TITLE_PREFIX = "Recipe Editor -  ";
-    private static final String PICKER_TITLE_PREFIX = "Item Picker ";
+    private static final String PICKER_TITLE_PREFIX = "Item Picker";
     private static final int[] WORKBENCH_GRID_SLOTS = {1, 2, 3, 4, 5, 6, 7, 8, 9};
+    /** Slots 0-44 hold content (slot 0 is the pinned custom-heart button); 45-53 are the button row. */
     private static final int PICKER_CONTENT_SIZE = 45;
+    private static final int PICKER_SIZE = 54;
+    private static final int PICKER_PREVIOUS_SLOT = 45;
+    private static final int PICKER_SEARCH_SLOT = 47;
+    private static final int PICKER_BACK_SLOT = 49;
+    private static final int PICKER_NEXT_SLOT = 53;
+    private static final String FILLER_MATERIAL = "BLACK_STAINED_GLASS_PANE";
+    private static final String SEARCH_INPUT = "search";
+    private static final int SEARCH_LENGTH = 48;
+    private static final int DIALOG_INPUT_WIDTH = 200;
+    private static final ClickCallback.Options DIALOG_CLICK = ClickCallback.Options.builder()
+            .uses(ClickCallback.UNLIMITED_USES)
+            .lifetime(Duration.ofMinutes(5))
+            .build();
+    private static final Sound SOUND_OPEN = Sound.sound(Key.key("block.chest.open"), Sound.Source.MASTER, 1f, 1f);
+    private static final Sound SOUND_CLICK = Sound.sound(Key.key("ui.button.click"), Sound.Source.MASTER, 0.5f, 1f);
+    private static final Sound SOUND_CLOSE = Sound.sound(Key.key("block.chest.close"), Sound.Source.MASTER, 1f, 1f);
     private static final List<String> OPTIONS = List.of(CraftingRecipes.HEART_ID, CraftingRecipes.REVIVE_BOOK_ID);
-    private static final Component EDITOR_HINT_LORE = Component.text(
-            "Left click to choose, shift-right click to clear.",
-            TextColor.fromHexString("#ADADAD")
+    private static final List<String> EDITOR_HINT_LORE = List.of(
+            "<gray>Left click to choose, shift-right click to clear."
     );
-    private static final Component PICKER_HINT_LORE = Component.text(
-            "Click to use this item for the selected recipe slot.",
-            TextColor.fromHexString("#ADADAD")
+    private static final List<String> PICKER_HINT_LORE = List.of(
+            "<gray>Click to use this item for the selected recipe slot."
     );
 
     private static final List<Material> PICKABLE_MATERIALS = Arrays.stream(Material.values())
@@ -56,6 +83,9 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
             .filter(material -> !material.isLegacy())
             .filter(material -> material != Material.AIR)
             .sorted(Comparator.comparing(Material::name))
+            .toList();
+    private static final List<String> PICKABLE_NAMES = PICKABLE_MATERIALS.stream()
+            .map(material -> normalizedName(material.name()))
             .toList();
 
     private final LifeWars main;
@@ -153,6 +183,7 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
             return;
         }
 
+        sound(player, "close");
         saveAndFinishSession(player, session);
     }
 
@@ -171,12 +202,14 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
         if (event.getClick() == ClickType.SHIFT_RIGHT) {
             session.gridTokens[index] = "AIR";
             setEditorSlot(event.getView().getTopInventory(), index, "AIR");
+            sound(player, "click");
             return;
         }
 
         if (event.getClick() == ClickType.LEFT) {
             session.selectedGridIndex = index;
             session.pickerPage = 0;
+            sound(player, "click");
             switchToPicker(player, session);
         }
     }
@@ -189,22 +222,34 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
         }
 
         int rawSlot = event.getRawSlot();
-        
+        List<Material> matches = matchingMaterials(session.pickerQuery);
+        int pages = pageCount(matches.size());
+        int page = Math.clamp(session.pickerPage, 0, pages - 1);
+
         if (rawSlot == 0) {
+            sound(player, "click");
             applyPickerSelection(player, session, CraftingRecipes.CUSTOM_HEART_TOKEN);
             return;
         }
-        
-        if (rawSlot == 45 && session.pickerPage > 0) {
+
+        if (rawSlot == PICKER_PREVIOUS_SLOT && page > 0) {
+            sound(player, "click");
             session.pickerPage--;
             switchToPicker(player, session);
             return;
         }
-        if (rawSlot == 49) {
+        if (rawSlot == PICKER_SEARCH_SLOT) {
+            sound(player, "click");
+            askSearch(player, session);
+            return;
+        }
+        if (rawSlot == PICKER_BACK_SLOT) {
+            sound(player, "click");
             switchToEditor(player, session);
             return;
         }
-        if (rawSlot == 53 && (session.pickerPage + 1) * PICKER_CONTENT_SIZE < PICKABLE_MATERIALS.size()) {
+        if (rawSlot == PICKER_NEXT_SLOT && page + 1 < pages) {
+            sound(player, "click");
             session.pickerPage++;
             switchToPicker(player, session);
             return;
@@ -214,16 +259,13 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
             return;
         }
 
-        int materialIndex = session.pickerPage * PICKER_CONTENT_SIZE + rawSlot - 1;
-        if (materialIndex < 0 || materialIndex >= PICKABLE_MATERIALS.size()) {
+        int materialIndex = page * (PICKER_CONTENT_SIZE - 1) + rawSlot - 1;
+        if (materialIndex < 0 || materialIndex >= matches.size()) {
             return;
         }
 
-        ItemStack clickedItem = event.getCurrentItem();
-        if (clickedItem == null || clickedItem.getType() == Material.AIR) {
-            return;
-        }
-        applyPickerSelection(player, session, clickedItem.getType().name());
+        sound(player, "click");
+        applyPickerSelection(player, session, matches.get(materialIndex).name());
     }
 
     private void applyPickerSelection(Player player, Session session, String token) {
@@ -259,29 +301,55 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
             }
         }
 
+        player.closeDialog();
         player.openInventory(editor);
+        sound(player, "open");
     }
 
     private void openPicker(Player player, Session session) {
-        Inventory picker = Bukkit.createInventory(new SessionHolder(session.recipeId, false), 54,
-                Component.text(PICKER_TITLE_PREFIX + " (page " + (session.pickerPage + 1) + ")"));
+        List<Material> matches = matchingMaterials(session.pickerQuery);
+        int perPage = PICKER_CONTENT_SIZE - 1;
+        int pages = pageCount(matches.size());
+        int page = Math.clamp(session.pickerPage, 0, pages - 1);
+        session.pickerPage = page;
 
-        picker.setItem(0, withLore(namedItem(Material.NETHER_STAR, "Use Custom Heart Item"), PICKER_HINT_LORE));
+        String title = PICKER_TITLE_PREFIX + " (page " + (page + 1) + "/" + pages + ")"
+                + (session.pickerQuery.isEmpty() ? "" : " - \"" + session.pickerQuery + "\"");
+        Inventory picker = Bukkit.createInventory(new SessionHolder(session.recipeId, false), PICKER_SIZE,
+                MiniMessage.miniMessage().deserialize("<gray>" + title));
 
-        int start = session.pickerPage * PICKER_CONTENT_SIZE;
+        picker.setItem(0, MenuItems.item(Material.NETHER_STAR, "<bold><#d9252e>Use Custom Heart Item",
+                PICKER_HINT_LORE, true));
+
+        int start = page * perPage;
         for (int slot = 1; slot < PICKER_CONTENT_SIZE; slot++) {
             int index = start + slot - 1;
-            if (index >= PICKABLE_MATERIALS.size()) {
+            if (index >= matches.size()) {
                 break;
             }
-            picker.setItem(slot, withLore(new ItemStack(PICKABLE_MATERIALS.get(index)), PICKER_HINT_LORE));
+            Material material = matches.get(index);
+            picker.setItem(slot, MenuItems.item(material, "<white>" + displayName(material), PICKER_HINT_LORE, false));
         }
 
-        picker.setItem(45, namedItem(Material.ARROW, "Previous page"));
-        picker.setItem(49, namedItem(Material.BARRIER, "Back to recipe"));
-        picker.setItem(53, namedItem(Material.ARROW, "Next page"));
+        ItemStack filler = MenuItems.filler(FILLER_MATERIAL);
+        for (int slot = PICKER_CONTENT_SIZE; slot < PICKER_SIZE; slot++) {
+            picker.setItem(slot, filler);
+        }
+        if (page > 0) {
+            picker.setItem(PICKER_PREVIOUS_SLOT, MenuItems.item(Material.ARROW, "<yellow>Previous Page",
+                    List.of(), false));
+        }
+        picker.setItem(PICKER_SEARCH_SLOT, MenuItems.item(Material.OAK_SIGN, "<yellow>Search",
+                session.pickerQuery.isEmpty() ? List.of("<gray>Click to search by name")
+                        : List.of("<gray>Searching: <white>" + session.pickerQuery, "<gray>Click to change"), false));
+        picker.setItem(PICKER_BACK_SLOT, MenuItems.item(Material.BARRIER, "<red>Back to Recipe", List.of(), false));
+        if (page + 1 < pages) {
+            picker.setItem(PICKER_NEXT_SLOT, MenuItems.item(Material.ARROW, "<yellow>Next Page", List.of(), false));
+        }
 
+        player.closeDialog();
         player.openInventory(picker);
+        sound(player, "open");
     }
 
     private void setEditorSlot(Inventory editor, int gridIndex, String token) {
@@ -302,7 +370,7 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
 
     private ItemStack tokenToIcon(String token) {
         if (token == null || token.equalsIgnoreCase("AIR")) {
-            return namedItem(Material.GRAY_STAINED_GLASS_PANE, "Empty");
+            return MenuItems.item(Material.GRAY_STAINED_GLASS_PANE, "<gray>Empty", List.of(), false);
         }
 
         if (main.getCraftingRecipes().isCustomHeartToken(token)) {
@@ -314,7 +382,7 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
                 if (existingLore != null) {
                     lore.addAll(existingLore);
                 }
-                lore.add(Component.text("Used as custom heart ingredient"));
+                lore.add(MiniMessage.miniMessage().deserialize("<gray>Used as custom heart ingredient"));
                 meta.lore(lore);
                 heart.setItemMeta(meta);
             }
@@ -323,20 +391,12 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
 
         Material material = resolveMaterialToken(token);
         if (material == null || material == Material.AIR) {
-            return namedItem(Material.GRAY_STAINED_GLASS_PANE, "Empty");
+            return MenuItems.item(Material.GRAY_STAINED_GLASS_PANE, "<gray>Empty", List.of(), false);
         }
-        ItemStack item = new ItemStack(material);
-        ItemMeta meta = item.getItemMeta();
-        if (meta == null) {
-            meta = Bukkit.getItemFactory().getItemMeta(material);
-        }
-        if (meta != null) {
-            item.setItemMeta(meta);
-        }
-        return item;
+        return MenuItems.item(material, "<white>" + displayName(material), List.of(), false);
     }
 
-    private ItemStack withLore(ItemStack item, Component loreLine) {
+    private ItemStack withLore(ItemStack item, List<String> loreLines) {
         ItemMeta meta = item.getItemMeta();
         if (meta == null) {
             meta = Bukkit.getItemFactory().getItemMeta(item.getType());
@@ -350,18 +410,75 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
         if (existingLore != null) {
             lore.addAll(existingLore);
         }
-        lore.add(loreLine);
+        for (String line : loreLines) {
+            lore.add(MiniMessage.miniMessage().deserialize(line));
+        }
         meta.lore(lore);
         item.setItemMeta(meta);
         return item;
     }
 
-    private ItemStack namedItem(Material material, String name) {
-        ItemStack item = new ItemStack(material);
-        ItemMeta meta = item.getItemMeta();
-        meta.displayName(Component.text(name));
-        item.setItemMeta(meta);
-        return item;
+    /** "Ancient Debris" rather than ANCIENT_DEBRIS. */
+    private static String displayName(Material material) {
+        String name = material.name();
+        String[] words = name.toLowerCase(Locale.ROOT).split("_");
+        StringBuilder out = new StringBuilder(name.length());
+        for (String word : words) {
+            if (word.isEmpty()) continue;
+            if (!out.isEmpty()) out.append(' ');
+            out.append(Character.toUpperCase(word.charAt(0))).append(word, 1, word.length());
+        }
+        return out.toString();
+    }
+
+    private static String normalizedName(String material) {
+        return material.toLowerCase(Locale.ROOT).replace('_', ' ');
+    }
+
+    private static String[] searchWords(String search) {
+        return search.strip().toLowerCase(Locale.ROOT).split("[ _]+");
+    }
+
+    /** Every item whose name contains every word of the search, in the picker's paging order. */
+    private static List<Material> matchingMaterials(String search) {
+        String query = search == null ? "" : search.strip();
+        if (query.isEmpty()) {
+            return PICKABLE_MATERIALS;
+        }
+        String[] words = searchWords(query);
+        List<Material> found = new ArrayList<>();
+        for (int index = 0; index < PICKABLE_MATERIALS.size(); index++) {
+            if (matchesWords(PICKABLE_NAMES.get(index), words)) {
+                found.add(PICKABLE_MATERIALS.get(index));
+            }
+        }
+        return found;
+    }
+
+    private static boolean matchesWords(String name, String[] words) {
+        for (String word : words) {
+            if (!word.isEmpty() && !name.contains(word)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static int pageCount(int matchCount) {
+        int perPage = PICKER_CONTENT_SIZE - 1;
+        return Math.max(1, (matchCount + perPage - 1) / perPage);
+    }
+
+    private void sound(Player player, String key) {
+        Sound sound = switch (key) {
+            case "open" -> SOUND_OPEN;
+            case "click" -> SOUND_CLICK;
+            case "close" -> SOUND_CLOSE;
+            default -> null;
+        };
+        if (sound != null) {
+            player.playSound(sound);
+        }
     }
 
     private int toGridIndex(int rawSlot) {
@@ -398,6 +515,57 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
         Bukkit.getScheduler().runTask(main, () -> openPicker(player, session));
     }
 
+    /** The search box of the picker, as a menu is no place to type into. */
+    private void askSearch(Player player, Session session) {
+        session.transitioningInventory = true;
+        DialogInput input = DialogInput.text(SEARCH_INPUT, Component.text("Search"))
+                .initial(session.pickerQuery)
+                .maxLength(SEARCH_LENGTH)
+                .width(DIALOG_INPUT_WIDTH)
+                .build();
+
+        ActionButton search = pressButton(Component.text("Search"), (view, audience) -> {
+            String typed = view.getText(SEARCH_INPUT);
+            runSync(() -> {
+                session.pickerQuery = typed == null ? "" : typed.strip();
+                session.pickerPage = 0;
+                openPicker(player, session);
+            });
+        });
+        ActionButton back = pressButton(Component.text("Back"),
+                (view, audience) -> runSync(() -> openPicker(player, session)));
+
+        Dialog dialog = Dialog.create(factory -> factory.empty()
+                .base(DialogBase.builder(Component.text("Search Items"))
+                        .canCloseWithEscape(true)
+                        .pause(false)
+                        .afterAction(DialogBase.DialogAfterAction.CLOSE)
+                        .inputs(List.of(input))
+                        .build())
+                .type(DialogType.multiAction(List.of(search))
+                        .exitAction(back)
+                        .columns(1)
+                        .build()));
+
+        player.closeInventory();
+        player.showDialog(dialog);
+    }
+
+    private static ActionButton pressButton(Component label, DialogActionCallback callback) {
+        return ActionButton.builder(label)
+                .action(DialogAction.customClick(callback, DIALOG_CLICK))
+                .build();
+    }
+
+    /** A dialog button may not run on the main thread. */
+    private void runSync(Runnable work) {
+        if (Bukkit.isPrimaryThread()) {
+            work.run();
+        } else if (main.isEnabled()) {
+            Bukkit.getScheduler().runTask(main, work);
+        }
+    }
+
     private @Nullable Material resolveMaterialToken(String token) {
         return main.getCraftingRecipes().resolveMaterialToken(token);
     }
@@ -413,6 +581,7 @@ public class AdminEditRecipes implements CommandExecutor, TabCompleter, Listener
         private boolean transitioningInventory;
         private int selectedGridIndex = -1;
         private int pickerPage;
+        private String pickerQuery = "";
 
         private Session(String recipeId, String[] gridTokens) {
             this.recipeId = recipeId;

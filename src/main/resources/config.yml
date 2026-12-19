@@ -14,14 +14,19 @@ gameplay:
 items:
   # Heart
   heartName: "<bold><#d9252e>Heart"
-  heartLore: "<gray>Right-click to use!"
+  heartLore:
+    - ""
+    - "<gray>Right-click to consume"
   # New string-based item model key (1.21+ style). Example: "lifewars:defaultheart"
   # If set, this is used instead of heartCustomModelData.
   heartItemModel: "lifewars_defaultheart"
   heartCustomModelData: -1
   # Revive Book
-  reviveBookName: "<aqua>Revive Book"
-  reviveBookLore: "<dark_aqua>Rename this book to the player name you want to revive, then right-click to revive that player!"
+  reviveBookName: "<aqua><bold>Revive Book"
+  reviveBookLore:
+    - ""
+    - "<dark_aqua>Rename to player name"
+    - "<dark_aqua>Right-click to revive"
 
 recipes:
   customRecipesEnabled: true

@@ -152,6 +152,7 @@ public class CraftingRecipes {
         if (material == null || material == Material.AIR) {
             return null;
         }
+
         return new RecipeChoice.MaterialChoice(material);
     }
 

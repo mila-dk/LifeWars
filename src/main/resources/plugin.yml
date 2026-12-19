@@ -1,5 +1,5 @@
 name: LifeWars
-version: '0.1.9'
+version: '0.2.0'
 main: com.vitaxses.lifesteal.LifeWars
 api-version: '1.21'
 authors: [ Vitaxses, Manse ]
@@ -10,10 +10,12 @@ commands:
     usage: /config <configvaluename> <true | false>
     permission: lifewars.EditConfig.use
   sethealth:
+    aliases: [sethearts, sh]
     description: set a players health.
     usage: /sethealth <player> <value>
     permission: lifewars.sethealth.use
   reloadconfig:
+    aliases: [rlconfig]
     description: reloads config!
     usage: /reloadconfig
     permission: lifewars.reloadconfig.use
@@ -22,6 +24,7 @@ commands:
     usage: /withdraw <number>
     permission: lifewars.withdraw.use
   eliminate:
+    aliases: [elim]
     description: bans a player
     usage: /eliminate <player>
     permission: lifewars.eliminate.use
